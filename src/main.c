@@ -172,7 +172,7 @@ static char *desktop_match_key(const char *id)
 /* Resolve the desktop ID first, then StartupWMClass. GIO handles XDG data
  * directories, user overrides, and the Desktop Entry group. The fallback
  * catalog is loaded once; restart the bar after installing desktop entries. */
-static void desktop_icon_name(const char *app_id, char *out, size_t out_len)
+static bool desktop_icon_name(const char *app_id, char *out, size_t out_len)
 {
 	static GList *apps;
 	static bool catalog_loaded;
@@ -228,11 +228,13 @@ static void desktop_icon_name(const char *app_id, char *out, size_t out_len)
 	}
 	g_free(desktop_id);
 
+	bool matched = app != NULL;
 	char *icon = app ? g_desktop_app_info_get_string(app, "Icon") : NULL;
 	snprintf(out, out_len, "%s", icon && *icon ? icon : app_id);
 	g_free(icon);
 	if (app)
 		g_object_unref(app);
+	return matched;
 }
 
 static cairo_surface_t *try_png(const char *path)
@@ -384,10 +386,13 @@ static cairo_surface_t *theme_icon(const char *theme, const char *icon,
 	return best;
 }
 
-static cairo_surface_t *icon_lookup(const char *app_id)
+static cairo_surface_t *icon_lookup_exact(const char *app_id,
+					  bool *desktop_matched)
 {
 	char icon[512];
-	desktop_icon_name(app_id, icon, sizeof(icon));
+	bool matched = desktop_icon_name(app_id, icon, sizeof(icon));
+	if (desktop_matched)
+		*desktop_matched = matched;
 	if (g_path_is_absolute(icon))
 		return try_icon_file(icon);
 
@@ -427,6 +432,42 @@ static cairo_surface_t *icon_lookup(const char *app_id)
 			g_free(filename);
 		}
 	}
+	return s;
+}
+
+static cairo_surface_t *icon_lookup(const char *app_id)
+{
+	bool matched = false;
+	cairo_surface_t *s = icon_lookup_exact(app_id, &matched);
+	if (s || matched)
+		return s;
+
+	/* Wrapper-tagged IDs like "foot-tmux" or "steam_app_1771300" often
+	 * lack their own desktop entry or icon; walk back across '-' / '_'
+	 * prefixes so the base application icon resolves automatically while
+	 * still letting an exact desktop entry or icon override take priority.
+	 */
+	char *prefix = g_strdup(app_id);
+	if (g_str_has_suffix(prefix, ".desktop"))
+		prefix[strlen(prefix) - strlen(".desktop")] = '\0';
+	for (;;) {
+		char *sep = NULL;
+		for (char *p = prefix; *p; p++)
+			if (*p == '-' || *p == '_')
+				sep = p;
+		if (!sep)
+			break;
+		while (sep > prefix && (sep[-1] == '-' || sep[-1] == '_'))
+			sep--;
+		if (sep == prefix)
+			break;
+		*sep = '\0';
+		matched = false;
+		s = icon_lookup_exact(prefix, &matched);
+		if (s || matched)
+			break;
+	}
+	g_free(prefix);
 	return s;
 }
 

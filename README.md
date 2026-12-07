@@ -78,7 +78,8 @@ is shown in GiB, such as `3.2G`. The first keyboard supplies the layout:
 English is `EN`, Bulgarian is `BG`, and other names use their first two letters.
 
 App icons resolve from desktop entries using the Wayland app ID or X11 class,
-with `StartupWMClass` and case/separator matching as fallbacks. PNG/SVG lookup
+with `StartupWMClass`, case/separator matching, and `-`/`_` prefix trimming
+(for wrapper-tagged IDs such as `foot-tmux`) as fallbacks. PNG/SVG lookup
 uses XDG icon directories, `~/.icons`, theme inheritance, and pixmaps. The theme
 comes from `gtk-icon-theme-name` in `~/.config/gtk-3.0/settings.ini` (or under
 `XDG_CONFIG_HOME`), with hicolor, Adwaita, and AdwaitaLegacy fallbacks. Missing

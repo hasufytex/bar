@@ -102,6 +102,7 @@ int main(int argc, char **argv)
 	entry(system, "inherited.desktop", "Icon=inherited-test-logo\n");
 	entry(system, "pixmap.desktop", "Icon=pixmap-test-logo\n");
 	entry(system, "override.desktop", "Icon=override-test-logo\n");
+	entry(system, "svg-broken.desktop", "Icon=/nonexistent/bar-test.png\n");
 
 	char *png = g_build_filename(tmp, "icon.png", NULL);
 	cairo_surface_t *source = generic_app_icon();
@@ -165,6 +166,10 @@ int main(int argc, char **argv)
 	    g_build_filename(system, "pixmaps", "pixmap-test-logo.svg", NULL);
 	fixture(path, red_svg);
 	g_free(path);
+	path = g_build_filename(user, "icons", "hicolor", "scalable", "apps",
+				"svg-custom.svg", NULL);
+	fixture(path, blue_svg);
+	g_free(path);
 
 	expect_icon("direct", "user-icon");
 	expect_icon("direct.desktop", "user-icon");
@@ -178,7 +183,8 @@ int main(int argc, char **argv)
 		    "collision a"); /* Ambiguous relaxed match. */
 	expect_icon("action-only", "action-only");
 	expect_icon("unknown-bar-test", "unknown-bar-test");
-	const char *formats[] = {"png", "svg", "unity-hub", "inherited",
+	const char *formats[] = {"png",	      "svg",	   "svg-tmux",
+				 "svg_app_1", "unity-hub", "inherited",
 				 "pixmap"};
 	for (size_t i = 0; i < G_N_ELEMENTS(formats); i++) {
 		cairo_surface_t *s = icon_lookup(formats[i]);
@@ -186,6 +192,20 @@ int main(int argc, char **argv)
 		assert(cairo_image_surface_get_width(s) == ICON_SIZE);
 		cairo_surface_destroy(s);
 	}
+	/* Exact icon file takes precedence over '-' / '_' prefix fallback. */
+	source = icon_lookup("svg-custom");
+	assert(source);
+	cairo_surface_flush(source);
+	uint32_t *custom_center =
+	    (uint32_t *)(cairo_image_surface_get_data(source) +
+			 (ICON_SIZE / 2) *
+			     cairo_image_surface_get_stride(source));
+	assert(custom_center[ICON_SIZE / 2] == 0xff0000ffu);
+	cairo_surface_destroy(source);
+	assert(icon_lookup("svg-broken") == NULL);
+	assert(icon_lookup("-nonexistent") == NULL);
+	assert(icon_lookup("__nonexistent") == NULL);
+	assert(icon_lookup("---") == NULL);
 	source = icon_lookup("override");
 	assert(source);
 	cairo_surface_flush(source);
