@@ -50,7 +50,7 @@ static struct wl_surface *surface;
 static struct zwlr_layer_surface_v1 *layer_surface;
 static BarBuffer buffers[2];
 static struct wl_callback *frame;
-static bool dirty = true, running = true;
+static bool dirty = true, has_committed = false, running = true;
 static uint32_t bar_height = BAR_HEIGHT;
 
 static uint32_t bar_width = 0;
@@ -1086,8 +1086,20 @@ static void draw_workspaces(cairo_t *cr, PangoLayout *layout)
 
 static bool draw(void)
 {
-	if (!configured || !dirty || frame)
+	if (!configured || frame)
 		return true;
+	if (!dirty) {
+		if (!has_committed)
+			return true;
+		if (wl_surface_get_version(surface) >= 4)
+			wl_surface_damage_buffer(surface, 0, 0, 1, 1);
+		else
+			wl_surface_damage(surface, 0, 0, 1, 1);
+		frame = wl_surface_frame(surface);
+		wl_callback_add_listener(frame, &frame_listener, NULL);
+		wl_surface_commit(surface);
+		return true;
+	}
 	BarBuffer *target = NULL;
 	for (int i = 0; i < 2; i++)
 		if (!buffers[i].busy) {
@@ -1136,6 +1148,7 @@ static bool draw(void)
 	wl_callback_add_listener(frame, &frame_listener, NULL);
 	target->busy = true;
 	wl_surface_commit(surface);
+	has_committed = true;
 	dirty = false;
 	return true;
 }
